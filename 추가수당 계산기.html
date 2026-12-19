@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>추가수당 계산기</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        oneui: {
+                            bg: '#F2F3F7',
+                            card: '#FFFFFF',
+                            primary: '#007AFF',
+                            ext: '#2563EB',      // 연장
+                            night: '#7C3AED',    // 야간
+                            holiday: '#EA580C',  // 휴일
+                            total: '#0F172A',    // 합계
+                            text: '#19191B',
+                            subtext: '#6E717A',
+                            border: '#E5E7EB',
+                            inputBg: '#F4F7FF'
+                        }
+                    },
+                    borderRadius: {
+                        'oneui': '24px',
+                        'oneui-sm': '16px',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #E2E5EC;
+            font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            color: #19191B;
+        }
+        /* Mobile App Shell */
+        .app-shell {
+            max-width: 440px;
+            margin: 0 auto;
+            min-height: 100vh;
+            background-color: #F2F3F7;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
+        }
+        @media (min-width: 460px) {
+            body { padding: 20px 0; }
+            .app-shell {
+                min-height: calc(100vh - 40px);
+                border-radius: 36px;
+                overflow: hidden;
+                border: 6px solid #FFFFFF;
+            }
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.22s ease-out;
+        }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Toast */
+        #toast { transition: opacity 0.28s ease, transform 0.28s ease; }
+        .toast-hidden { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
+        .toast-visible { opacity: 1; transform: translate(-50%, 0); }
+        
+        /* Number input arrows off */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+    </style>
+</head>
+<body>
+
+<div class="app-shell">
+    <!-- Top Header (One UI Style) -->
+    <header class="sticky top-0 z-30 bg-[#F2F3F7]/90 backdrop-blur-md px-5 pt-5 pb-3 flex items-center justify-between">
+        <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-oneui-text">추가수당 계산기</h1>
+            <p class="text-[11px] font-medium text-oneui-subtext mt-0.5">연장 · 야간 · 휴일 · 연차수당</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="copyResult()" class="min-h-[44px] flex items-center gap-1 bg-oneui-primary text-white active:scale-95 transition-all px-3.5 rounded-full text-xs font-bold shadow-sm">
+                <i class="ph ph-copy text-sm"></i>
+                <span>복사</span>
+            </button>
+            <button onclick="resetAll()" class="min-h-[44px] flex items-center gap-1 bg-white text-oneui-subtext hover:text-oneui-text active:scale-95 transition-all px-3 rounded-full text-xs font-bold shadow-sm border border-gray-200/80" title="초기화">
+                <i class="ph ph-arrow-counter-clockwise text-sm font-bold"></i>
+                <span>초기화</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-28">
+
+        <!-- ==================== TAB 1: 간편 계산 ==================== -->
+        <section id="tab-summary" class="tab-content active space-y-4">
+            
+            <!-- 1. 기본 설정 카드 -->
+            <div class="bg-oneui-card rounded-oneui p-5 shadow-sm border border-white space-y-4">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-oneui-primary"></span>
+                        <h2 class="text-sm font-bold text-oneui-text">기본 설정</h2>
+                    </div>
+                    <span id="sizeStatusBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-oneui-primary">할증 적용</span>
+                </div>
+
+                <!-- 사업장 규모 토글 -->
+                <div class="bg-gray-200/80 p-1 rounded-full flex">
+                    <button id="btnSize5Plus" onclick="setCompanySize('5plus')" class="flex-1 min-h-[44px] text-xs font-bold rounded-full transition-all bg-white text-oneui-primary shadow-sm">
+                        5인 이상 (할증 적용)
+                    </button>
+                    <button id="btnSizeUnder5" onclick="setCompanySize('under5')" class="flex-1 min-h-[44px] text-xs font-semibold rounded-full transition-all text-oneui-subtext">
+                        5인 미만 (할증 미적용)
+                    </button>
+                </div>
+
+                <!-- 통상시급 -->
+                <div>
+                    <label for="ordinaryHourly" class="block text-xs font-semibold text-oneui-subtext mb-1.5">통상시급 (2026년 최저 10,320원)</label>
+                    <div class="relative flex items-center">
+                        <input type="number" id="ordinaryHourly" value="10320" min="0" step="10" oninput="recalc()" class="w-full min-h-[48px] bg-oneui-inputBg border border-blue-100 text-oneui-primary font-extrabold text-xl rounded-oneui-sm pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                        <span class="absolute right-4 text-sm font-bold text-oneui-subtext">원</span>
+                    </div>
+                </div>
+
+                <!-- 1일 소정 / 기존 주 소정 -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="dailyScheduled" class="block text-xs font-semibold text-oneui-subtext mb-1.5">1일 소정근로시간</label>
+                        <div class="relative flex items-center">
+                            <input type="number" id="dailyScheduled" value="8" min="1" max="24" step="0.5" oninput="recalc()" class="w-full min-h-[48px] bg-oneui-inputBg border border-blue-100 text-oneui-text font-bold text-lg rounded-oneui-sm pl-4 pr-11 focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                            <span class="absolute right-3.5 text-xs font-bold text-oneui-subtext">시간</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="weeklyScheduled" class="block text-xs font-semibold text-oneui-subtext mb-1.5">기존 주 소정근로</label>
+                        <div class="relative flex items-center">
+                            <input type="number" id="weeklyScheduled" value="40" min="1" max="68" step="0.5" oninput="recalc()" class="w-full min-h-[48px] bg-oneui-inputBg border border-blue-100 text-oneui-text font-bold text-lg rounded-oneui-sm pl-4 pr-11 focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                            <span class="absolute right-3.5 text-xs font-bold text-oneui-subtext">시간</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 퀵 프리셋 버튼 -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                <button onclick="applyPreset('weekdayOT')" class="shrink-0 min-h-[44px] px-4 rounded-full bg-white text-oneui-text border border-gray-200 text-xs font-bold shadow-sm active:scale-95 transition-all flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-oneui-ext"></span>
+                    평일 야근 2h×2일
+                </button>
+                <button onclick="applyPreset('holiday8')" class="shrink-0 min-h-[44px] px-4 rounded-full bg-white text-oneui-text border border-gray-200 text-xs font-bold shadow-sm active:scale-95 transition-all flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-oneui-holiday"></span>
+                    주휴일 특근 8h
+                </button>
+                <button onclick="resetAll()" class="shrink-0 min-h-[44px] px-4 rounded-full bg-gray-200/80 text-oneui-subtext text-xs font-bold active:scale-95 transition-all">
+                    초기화
+                </button>
+            </div>
+
+            <!-- 2. 1주간 추가수당 합계 Hero 카드 -->
+            <div class="bg-oneui-total rounded-oneui p-5 text-white shadow-lg shadow-slate-900/20 relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-32 h-32 bg-blue-500/20 rounded-full blur-2xl"></div>
+                <div class="relative z-10">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold text-slate-300">1주간 총 추가수당 합계</span>
+                        <span class="text-[11px] font-bold bg-white/15 px-2.5 py-1 rounded-full text-blue-200" id="heroTotalHours">실추가 0h</span>
+                    </div>
+                    <div class="flex items-baseline gap-1">
+                        <span id="resTotalWeeklyPay" class="text-4xl font-extrabold tracking-tight">0</span>
+                        <span class="text-lg font-semibold text-slate-300">원</span>
+                    </div>
+                    <div class="mt-4 pt-3.5 border-t border-white/15 flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-300">월 환산 예상액 (주간 × 4.345)</span>
+                        <span id="resMonthlyEst" class="text-base font-bold text-blue-300">0원</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 항목별 상세 수당 카드 (연장 / 야간 / 휴일) -->
+            <div class="space-y-2.5">
+                <!-- 연장수당 -->
+                <div class="bg-oneui-card rounded-oneui p-4 shadow-sm border border-white flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-blue-50 text-oneui-ext flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-clock-afternoon text-2xl"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-sm font-bold text-oneui-text">연장수당</span>
+                                <span class="text-[11px] font-bold text-oneui-ext bg-blue-50 px-2 py-0.5 rounded-full" id="extHoursBadge">0h</span>
+                            </div>
+                            <div class="text-[11px] text-oneui-subtext mt-0.5" id="extDesc">임금 1.0 + 할증 0.5배</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-base font-extrabold text-oneui-ext" id="resExtPay">0원</div>
+                        <div class="text-[10px] text-oneui-subtext" id="resExtBreak">기본 0 / 할증 0</div>
+                    </div>
+                </div>
+
+                <!-- 야간수당 -->
+                <div class="bg-oneui-card rounded-oneui p-4 shadow-sm border border-white flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-violet-50 text-oneui-night flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-moon-stars text-2xl"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-sm font-bold text-oneui-text">야간수당</span>
+                                <span class="text-[11px] font-bold text-oneui-night bg-violet-50 px-2 py-0.5 rounded-full" id="nightHoursBadge">0h</span>
+                            </div>
+                            <div class="text-[11px] text-oneui-subtext mt-0.5" id="nightDesc">22~06시 할증 0.5배</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-base font-extrabold text-oneui-night" id="resNightPay">0원</div>
+                        <div class="text-[10px] text-oneui-subtext">가산수당 기준</div>
+                    </div>
+                </div>
+
+                <!-- 휴일수당 -->
+                <div class="bg-oneui-card rounded-oneui p-4 shadow-sm border border-white flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-2xl bg-orange-50 text-oneui-holiday flex items-center justify-center shrink-0">
+                            <i class="ph-fill ph-sun text-2xl"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-sm font-bold text-oneui-text">휴일수당</span>
+                                <span class="text-[11px] font-bold text-oneui-holiday bg-orange-50 px-2 py-0.5 rounded-full" id="holHoursBadge">0h</span>
+                            </div>
+                            <div class="text-[11px] text-oneui-subtext mt-0.5" id="holDesc">임금 1.0 + 8h이내 0.5 / 초과 1.0</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-base font-extrabold text-oneui-holiday" id="resHolPay">0원</div>
+                        <div class="text-[10px] text-oneui-subtext" id="resHolBreak">기본 0 / 할증 0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 시간 분석 요약 -->
+            <div class="bg-oneui-card rounded-oneui p-5 shadow-sm border border-white">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold text-oneui-text">시간 분석 요약</h3>
+                    <button onclick="switchTab('daily')" class="text-xs font-bold text-oneui-primary flex items-center gap-0.5">
+                        요일별 입력하기 <i class="ph ph-caret-right font-bold"></i>
+                    </button>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="bg-gray-50 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-subtext">실추가근로</div>
+                        <div class="text-sm font-extrabold text-oneui-text mt-1" id="sumRealAdd">0h</div>
+                    </div>
+                    <div class="bg-gray-50 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-subtext">순추가근로</div>
+                        <div class="text-sm font-extrabold text-oneui-text mt-1" id="sumNetAdd">0h</div>
+                    </div>
+                    <div class="bg-blue-50/70 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-ext">추가연장</div>
+                        <div class="text-sm font-extrabold text-oneui-ext mt-1" id="sumExt">0h</div>
+                    </div>
+                    <div class="bg-violet-50/70 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-night">야간근로</div>
+                        <div class="text-sm font-extrabold text-oneui-night mt-1" id="sumNight">0h</div>
+                    </div>
+                    <div class="bg-orange-50/70 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-holiday">휴일실근로</div>
+                        <div class="text-sm font-extrabold text-oneui-holiday mt-1" id="sumHolReal">0h</div>
+                    </div>
+                    <div class="bg-orange-50/70 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-holiday">휴일연장</div>
+                        <div class="text-sm font-extrabold text-oneui-holiday mt-1" id="sumHolExt">0h</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: 요일별 입력 ==================== -->
+        <section id="tab-daily" class="tab-content space-y-3">
+            <!-- 상단 실시간 합계 배지 바 -->
+            <div class="bg-oneui-total text-white rounded-oneui p-4 shadow-sm flex items-center justify-between">
+                <div>
+                    <div class="text-[11px] font-medium text-slate-300">현재 1주간 총 추가수당</div>
+                    <div class="text-xl font-extrabold" id="dailyHeaderPay">0원</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[11px] font-medium text-slate-300">실추가근로</div>
+                    <div class="text-sm font-bold text-blue-300" id="dailyHeaderHours">0시간</div>
+                </div>
+            </div>
+
+            <!-- 1일차~7일차 카드 컨테이너 -->
+            <div id="dailyCardsContainer" class="space-y-3">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- ==================== TAB 3: 연차·안내 ==================== -->
+        <section id="tab-guide" class="tab-content space-y-4">
+            
+            <!-- 통상임금 요약 카드 -->
+            <div class="bg-oneui-card rounded-oneui p-5 shadow-sm border border-white space-y-3">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-oneui-primary"></span>
+                    <h2 class="text-sm font-bold text-oneui-text">통상임금 기준 요약</h2>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="bg-gray-50 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-subtext">통상시급</div>
+                        <div class="text-sm font-extrabold text-oneui-text mt-1" id="guideHourly">10,320원</div>
+                    </div>
+                    <div class="bg-gray-50 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-subtext">1일 소정근로</div>
+                        <div class="text-sm font-extrabold text-oneui-text mt-1" id="guideDailyH">8시간</div>
+                    </div>
+                    <div class="bg-blue-50 rounded-oneui-sm p-3 text-center">
+                        <div class="text-[10px] font-semibold text-oneui-primary">통상일급</div>
+                        <div class="text-sm font-extrabold text-oneui-primary mt-1" id="guideDailyPay">82,560원</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 연차수당 계산기 카드 -->
+            <div class="bg-oneui-card rounded-oneui p-5 shadow-sm border border-white space-y-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i class="ph-fill ph-calendar-check text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-oneui-text">미사용 연차수당 계산기</h2>
+                        <p class="text-xs text-oneui-subtext">통상일급 × 미사용 연차 지급일수</p>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="annualDays" class="block text-xs font-semibold text-oneui-subtext mb-1.5">미사용 연차 지급일수</label>
+                    <div class="relative flex items-center">
+                        <input type="number" id="annualDays" value="5" min="0" step="0.5" oninput="recalc()" class="w-full min-h-[48px] bg-oneui-inputBg border border-blue-100 text-oneui-text font-extrabold text-lg rounded-oneui-sm pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                        <span class="absolute right-4 text-sm font-bold text-oneui-subtext">일</span>
+                    </div>
+                </div>
+
+                <div class="bg-emerald-50 border border-emerald-200/70 rounded-oneui-sm p-4 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-emerald-900">예상 연차수당</div>
+                        <div class="text-[11px] text-emerald-700 mt-0.5" id="annualNotice">통상일급 기준 정상 계산됨</div>
+                    </div>
+                    <div class="text-xl font-extrabold text-emerald-700" id="resAnnualPay">412,800원</div>
+                </div>
+            </div>
+
+            <!-- 홈 화면에 추가 안내 -->
+            <div class="bg-oneui-card rounded-oneui p-5 shadow-sm border border-white space-y-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-2xl bg-blue-50 text-oneui-primary flex items-center justify-center">
+                        <i class="ph-fill ph-device-mobile text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-bold text-oneui-text">안드로이드 홈 화면에 추가하기</h2>
+                        <p class="text-xs text-oneui-subtext">앱처럼 아이콘을 눌러 바로 실행하세요</p>
+                    </div>
+                </div>
+                <div class="bg-gray-50 rounded-oneui-sm p-4 space-y-3 text-xs text-oneui-text leading-relaxed">
+                    <div>
+                        <span class="font-bold text-oneui-primary">삼성 인터넷 (Samsung Internet)</span>
+                        <p class="text-oneui-subtext mt-0.5">우측 하단 메뉴(≡) 터치 → <b>[현재 페이지 추가]</b> → <b>[홈 화면]</b></p>
+                    </div>
+                    <div class="border-t border-gray-200 pt-2.5">
+                        <span class="font-bold text-oneui-primary">크롬 (Chrome)</span>
+                        <p class="text-oneui-subtext mt-0.5">우측 상단 더보기(⋮) 터치 → <b>[홈 화면에 추가]</b></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-amber-50 border border-amber-200/70 rounded-oneui p-4">
+                <p class="text-[11px] font-medium text-amber-900 leading-relaxed">
+                    ※ 본 계산기는 <b>추가수당.xlsx</b>의 수식을 기반으로 제작되었습니다. 실제 지급액은 근로계약 조건, 포괄임금 여부 및 최신 근로기준법에 따라 달라질 수 있습니다.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Bottom Fixed Tab Navigation -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] bg-white/95 backdrop-blur-md border-t border-gray-200/80 px-4 py-1.5 pb-3 flex items-center justify-around z-40 rounded-b-none sm:rounded-b-[30px]">
+        <button onclick="switchTab('summary')" id="nav-summary" class="min-h-[48px] flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl text-oneui-primary transition-all">
+            <i class="ph-fill ph-calculator text-2xl"></i>
+            <span class="text-[11px] font-bold">간편 계산</span>
+        </button>
+        <button onclick="switchTab('daily')" id="nav-daily" class="min-h-[48px] flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl text-oneui-subtext transition-all">
+            <i class="ph ph-calendar-plus text-2xl"></i>
+            <span class="text-[11px] font-semibold">요일별 입력</span>
+        </button>
+        <button onclick="switchTab('guide')" id="nav-guide" class="min-h-[48px] flex-1 flex flex-col items-center justify-center gap-0.5 rounded-2xl text-oneui-subtext transition-all">
+            <i class="ph ph-info text-2xl"></i>
+            <span class="text-[11px] font-semibold">연차·안내</span>
+        </button>
+    </nav>
+
+    <!-- Toast -->
+    <div id="toast" class="toast-hidden fixed bottom-24 left-1/2 -translate-x-1/2 bg-gray-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg z-50 whitespace-nowrap flex items-center gap-1.5">
+        <i class="ph-fill ph-check-circle text-emerald-400 text-sm"></i>
+        <span id="toastMsg">완료되었습니다.</span>
+    </div>
+</div>
+
+<script>
+    const DAY_NAMES = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
+    const DAY_TYPES = [
+        { value: 'work', label: '근무일(평일)' },
+        { value: 'weekly_holiday', label: '주휴일' },
+        { value: 'paid_holiday', label: '유급휴일' },
+        { value: 'unpaid_holiday', label: '무급휴일' }
+    ];
+
+    let companySize = '5plus'; // '5plus' | 'under5'
+    let daysData = [];
+    let lastCopyText = '';
+
+    function getDefaultDays() {
+        return [
+            { type: 'work', baseH: 8, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: true },
+            { type: 'work', baseH: 8, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: false },
+            { type: 'work', baseH: 8, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: false },
+            { type: 'work', baseH: 8, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: false },
+            { type: 'work', baseH: 8, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: false },
+            { type: 'unpaid_holiday', baseH: 0, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: false },
+            { type: 'weekly_holiday', baseH: 0, dayH: 0, dayM: 0, nightH: 0, nightM: 0, open: true }
+        ];
+    }
+
+    function fmt(n) { return Math.round(n).toLocaleString('ko-KR'); }
+    function fmtH(h) { return Number.isInteger(h) ? h : Number(h.toFixed(2)); }
+
+    function setCompanySize(size) {
+        companySize = size;
+        const b5 = document.getElementById('btnSize5Plus');
+        const bu = document.getElementById('btnSizeUnder5');
+        const badge = document.getElementById('sizeStatusBadge');
+        if (size === '5plus') {
+            b5.className = 'flex-1 min-h-[44px] text-xs font-bold rounded-full transition-all bg-white text-oneui-primary shadow-sm';
+            bu.className = 'flex-1 min-h-[44px] text-xs font-semibold rounded-full transition-all text-oneui-subtext';
+            badge.textContent = '할증 적용';
+            badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-oneui-primary';
+        } else {
+            bu.className = 'flex-1 min-h-[44px] text-xs font-bold rounded-full transition-all bg-white text-rose-600 shadow-sm';
+            b5.className = 'flex-1 min-h-[44px] text-xs font-semibold rounded-full transition-all text-oneui-subtext';
+            badge.textContent = '할증 미적용';
+            badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-600';
+        }
+        recalc();
+    }
+
+    function switchTab(tab) {
+        ['summary', 'daily', 'guide'].forEach(t => {
+            document.getElementById(`tab-${t}`).classList.remove('active');
+            const btn = document.getElementById(`nav-${t}`);
+            const icon = btn.querySelector('i');
+            const span = btn.querySelector('span');
+            if (t === tab) {
+                btn.classList.remove('text-oneui-subtext');
+                btn.classList.add('text-oneui-primary');
+                span.className = 'text-[11px] font-bold';
+                icon.className = icon.className.replace('ph ', 'ph-fill ');
+            } else {
+                btn.classList.remove('text-oneui-primary');
+                btn.classList.add('text-oneui-subtext');
+                span.className = 'text-[11px] font-semibold';
+                icon.className = icon.className.replace('ph-fill ', 'ph ');
+            }
+        });
+        document.getElementById(`tab-${tab}`).classList.add('active');
+        document.querySelector('main').scrollTop = 0;
+    }
+
+    function renderDailyCards() {
+        const container = document.getElementById('dailyCardsContainer');
+        container.innerHTML = daysData.map((d, idx) => {
+            const addDay = d.dayH + (d.dayM / 60);
+            const addNight = d.nightH + (d.nightM / 60);
+            const totalAdd = addDay + addNight;
+            const isHol = d.type === 'weekly_holiday' || d.type === 'paid_holiday';
+            const typeLabel = DAY_TYPES.find(t => t.value === d.type)?.label || '';
+            const badgeColor = isHol ? 'bg-orange-50 text-oneui-holiday' : 'bg-gray-100 text-oneui-subtext';
+
+            return `
+                <div class="bg-oneui-card rounded-oneui shadow-sm border border-white overflow-hidden">
+                    <button type="button" onclick="toggleDay(${idx})" class="w-full min-h-[56px] px-4 py-3 flex items-center justify-between active:bg-gray-50 transition-colors">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold ${isHol ? 'bg-orange-100 text-oneui-holiday' : 'bg-blue-50 text-oneui-primary'}">${idx + 1}</span>
+                            <div class="text-left">
+                                <div class="text-sm font-bold text-oneui-text">${DAY_NAMES[idx]}</div>
+                                <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${badgeColor}">${typeLabel}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold ${totalAdd > 0 ? 'text-oneui-primary bg-blue-50 px-2.5 py-1 rounded-full' : 'text-gray-400'}">
+                                ${totalAdd > 0 ? '+' + fmtH(totalAdd) + 'h' : '입력 없음'}
+                            </span>
+                            <i class="ph ph-caret-down text-oneui-subtext transition-transform ${d.open ? 'rotate-180' : ''}"></i>
+                        </div>
+                    </button>
+
+                    <div class="${d.open ? 'block' : 'hidden'} px-4 pb-4 pt-1 border-t border-gray-100 space-y-3">
+                        <div class="grid grid-cols-2 gap-2.5 pt-2">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-oneui-subtext mb-1">요일 구분</label>
+                                <select onchange="updateDay(${idx}, 'type', this.value)" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl px-2.5 text-xs font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                                    ${DAY_TYPES.map(t => `<option value="${t.value}" ${d.type === t.value ? 'selected' : ''}>${t.label}</option>`).join('')}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-oneui-subtext mb-1">기존 근무시간</label>
+                                <div class="relative flex items-center">
+                                    <input type="number" value="${d.baseH}" min="0" max="24" step="0.5" oninput="updateDay(${idx}, 'baseH', parseFloat(this.value)||0)" class="w-full min-h-[44px] bg-gray-50 border border-gray-200 rounded-xl pl-3 pr-9 text-sm font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                                    <span class="absolute right-3 text-[11px] font-bold text-oneui-subtext">h</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 추가 주간근무 -->
+                        <div class="bg-blue-50/50 rounded-xl p-3">
+                            <div class="text-[11px] font-bold text-oneui-ext mb-2 flex items-center gap-1">
+                                <i class="ph-fill ph-sun"></i> 추가 주간근무 (06:00~22:00)
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="relative flex items-center">
+                                    <input type="number" value="${d.dayH || ''}" placeholder="0" min="0" max="24" oninput="updateDay(${idx}, 'dayH', parseFloat(this.value)||0)" class="w-full min-h-[44px] bg-white border border-blue-100 rounded-xl pl-3 pr-10 text-sm font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                                    <span class="absolute right-3 text-xs font-semibold text-oneui-subtext">시간</span>
+                                </div>
+                                <div class="relative flex items-center">
+                                    <input type="number" value="${d.dayM || ''}" placeholder="0" min="0" max="59" oninput="updateDay(${idx}, 'dayM', parseFloat(this.value)||0)" class="w-full min-h-[44px] bg-white border border-blue-100 rounded-xl pl-3 pr-8 text-sm font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-primary">
+                                    <span class="absolute right-3 text-xs font-semibold text-oneui-subtext">분</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 추가 야간근무 -->
+                        <div class="bg-violet-50/50 rounded-xl p-3">
+                            <div class="text-[11px] font-bold text-oneui-night mb-2 flex items-center gap-1">
+                                <i class="ph-fill ph-moon-stars"></i> 추가 야간근무 (22:00~06:00)
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div class="relative flex items-center">
+                                    <input type="number" value="${d.nightH || ''}" placeholder="0" min="0" max="24" oninput="updateDay(${idx}, 'nightH', parseFloat(this.value)||0)" class="w-full min-h-[44px] bg-white border border-violet-100 rounded-xl pl-3 pr-10 text-sm font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-night">
+                                    <span class="absolute right-3 text-xs font-semibold text-oneui-subtext">시간</span>
+                                </div>
+                                <div class="relative flex items-center">
+                                    <input type="number" value="${d.nightM || ''}" placeholder="0" min="0" max="59" oninput="updateDay(${idx}, 'nightM', parseFloat(this.value)||0)" class="w-full min-h-[44px] bg-white border border-violet-100 rounded-xl pl-3 pr-8 text-sm font-bold text-oneui-text focus:outline-none focus:ring-2 focus:ring-oneui-night">
+                                    <span class="absolute right-3 text-xs font-semibold text-oneui-subtext">분</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function toggleDay(idx) {
+        daysData[idx].open = !daysData[idx].open;
+        renderDailyCards();
+    }
+
+    function updateDay(idx, field, val) {
+        daysData[idx][field] = val;
+        if (field === 'type') {
+            daysData[idx].baseH = (val === 'work') ? 8 : 0;
+            renderDailyCards();
+        }
+        recalc();
+    }
+
+    function applyPreset(name) {
+        daysData = getDefaultDays();
+        if (name === 'weekdayOT') {
+            daysData[1].dayH = 2; // 화요일 2h
+            daysData[3].dayH = 2; // 목요일 2h
+            daysData[1].open = true;
+            daysData[3].open = true;
+            showToast('평일 야근 2시간 × 2일이 적용되었습니다.');
+        } else if (name === 'holiday8') {
+            daysData[6].dayH = 8; // 일요일(주휴일) 8h
+            daysData[6].open = true;
+            showToast('주휴일 특근 8시간이 적용되었습니다.');
+        }
+        renderDailyCards();
+        recalc();
+    }
+
+    function resetAll() {
+        document.getElementById('ordinaryHourly').value = 10320;
+        document.getElementById('dailyScheduled').value = 8;
+        document.getElementById('weeklyScheduled').value = 40;
+        document.getElementById('annualDays').value = 5;
+        daysData = getDefaultDays();
+        setCompanySize('5plus');
+        renderDailyCards();
+        recalc();
+        showToast('모든 입력값이 초기화되었습니다.');
+    }
+
+    // 추가수당.xlsx 수식 기반 핵심 계산 로직
+    function recalc() {
+        const hourly = parseFloat(document.getElementById('ordinaryHourly').value) || 0;
+        const dailySched = parseFloat(document.getElementById('dailyScheduled').value) || 0;
+        const weeklySched = parseFloat(document.getElementById('weeklyScheduled').value) || 0;
+        const annualDays = parseFloat(document.getElementById('annualDays').value) || 0;
+        const is5Plus = companySize === '5plus';
+
+        let sumRealAdd = 0;     // 실추가근로
+        let sumNight = 0;       // 야간근로
+        let sumHolReal = 0;     // 휴일실근로
+        let sumHolExt = 0;      // 휴일연장 (8시간 초과)
+        let sumWeekdayAdd = 0;  // 평일/무급휴일 추가근로
+        let dailyOver8 = 0;     // 일 8시간 초과 연장 (주 40h 이내라도 발생)
+
+        daysData.forEach(d => {
+            const addDay = d.dayH + (d.dayM / 60);
+            const addNight = d.nightH + (d.nightM / 60);
+            const addTotal = addDay + addNight;
+
+            sumRealAdd += addTotal;
+            sumNight += addNight;
+
+            if (d.type === 'weekly_holiday' || d.type === 'paid_holiday') {
+                // 휴일근로
+                sumHolReal += addTotal;
+                if (d.baseH + addTotal > 8) {
+                    const baseOver = Math.max(0, d.baseH - 8);
+                    const totalOver = (d.baseH + addTotal) - 8;
+                    sumHolExt += Math.max(0, totalOver - baseOver);
+                }
+            } else {
+                // 근무일(평일) / 무급휴일
+                sumWeekdayAdd += addTotal;
+                const totalToday = d.baseH + addTotal;
+                if (totalToday > 8) {
+                    const prevOver = Math.max(0, d.baseH - 8);
+                    dailyOver8 += Math.max(0, (totalToday - 8) - prevOver);
+                }
+            }
+        });
+
+        // 주 40시간 초과분과 일 8시간 초과분 중 큰 값을 추가연장 시간으로 산정
+        const weekOver40 = Math.max(0, (weeklySched + sumWeekdayAdd) - 40);
+        const sumExt = Math.max(dailyOver8, weekOver40);
+        const sumNetAdd = sumWeekdayAdd;
+
+        // 금액 계산
+        const extBasePay = sumWeekdayAdd * hourly;
+        const extBonusPay = is5Plus ? (sumExt * hourly * 0.5) : 0;
+        const totalExtPay = extBasePay + extBonusPay;
+
+        const totalNightPay = is5Plus ? (sumNight * hourly * 0.5) : 0;
+
+        const holBasePay = sumHolReal * hourly;
+        const holWithin8 = Math.max(0, sumHolReal - sumHolExt);
+        const holBonusPay = is5Plus ? ((holWithin8 * hourly * 0.5) + (sumHolExt * hourly * 1.0)) : 0;
+        const totalHolPay = holBasePay + holBonusPay;
+
+        const totalWeeklyPay = totalExtPay + totalNightPay + totalHolPay;
+        const monthlyEst = totalWeeklyPay * 4.345;
+
+        // UI 반영 (간편 계산)
+        document.getElementById('heroTotalHours').textContent = `실추가 ${fmtH(sumRealAdd)}h`;
+        document.getElementById('resTotalWeeklyPay').textContent = fmt(totalWeeklyPay);
+        document.getElementById('resMonthlyEst').textContent = fmt(monthlyEst) + '원';
+
+        document.getElementById('extHoursBadge').textContent = `${fmtH(sumWeekdayAdd)}h`;
+        document.getElementById('resExtPay').textContent = fmt(totalExtPay) + '원';
+        document.getElementById('resExtBreak').textContent = `기본 ${fmt(extBasePay)} / 할증 ${fmt(extBonusPay)}`;
+        document.getElementById('extDesc').textContent = is5Plus ? '임금 1.0 + 연장할증 0.5배' : '5인 미만: 기본임금 1.0배만 적용';
+
+        document.getElementById('nightHoursBadge').textContent = `${fmtH(sumNight)}h`;
+        document.getElementById('resNightPay').textContent = fmt(totalNightPay) + '원';
+        document.getElementById('nightDesc').textContent = is5Plus ? '22~06시 가산할증 0.5배' : '5인 미만: 야간할증 미적용';
+
+        document.getElementById('holHoursBadge').textContent = `${fmtH(sumHolReal)}h`;
+        document.getElementById('resHolPay').textContent = fmt(totalHolPay) + '원';
+        document.getElementById('resHolBreak').textContent = `기본 ${fmt(holBasePay)} / 할증 ${fmt(holBonusPay)}`;
+        document.getElementById('holDesc').textContent = is5Plus ? '임금 1.0 + 8h이내 0.5 / 초과 1.0' : '5인 미만: 기본임금 1.0배만 적용';
+
+        document.getElementById('sumRealAdd').textContent = `${fmtH(sumRealAdd)}h`;
+        document.getElementById('sumNetAdd').textContent = `${fmtH(sumNetAdd)}h`;
+        document.getElementById('sumExt').textContent = `${fmtH(sumExt)}h`;
+        document.getElementById('sumNight').textContent = `${fmtH(sumNight)}h`;
+        document.getElementById('sumHolReal').textContent = `${fmtH(sumHolReal)}h`;
+        document.getElementById('sumHolExt').textContent = `${fmtH(sumHolExt)}h`;
+
+        // UI 반영 (요일별 상단 바)
+        document.getElementById('dailyHeaderPay').textContent = fmt(totalWeeklyPay) + '원';
+        document.getElementById('dailyHeaderHours').textContent = `${fmtH(sumRealAdd)}시간`;
+
+        // UI 반영 (연차·안내 탭)
+        const dailyPay = hourly * dailySched;
+        document.getElementById('guideHourly').textContent = fmt(hourly) + '원';
+        document.getElementById('guideDailyH').textContent = `${fmtH(dailySched)}시간`;
+        document.getElementById('guideDailyPay').textContent = fmt(dailyPay) + '원';
+
+        const isAnnualEligible = is5Plus && weeklySched >= 15;
+        const annualPay = isAnnualEligible ? (dailyPay * annualDays) : 0;
+        document.getElementById('resAnnualPay').textContent = fmt(annualPay) + '원';
+        document.getElementById('annualNotice').textContent = isAnnualEligible
+            ? `통상일급(${fmt(dailyPay)}원) × ${annualDays}일`
+            : '5인 미만 또는 주 15시간 미만: 법정 연차 미발생(0원)';
+
+        // 복사 텍스트 준비
+        lastCopyText = `[추가수당 계산기 결과]
+- 사업장 규모: ${is5Plus ? '5인 이상 (할증 적용)' : '5인 미만 (할증 미적용)'}
+- 통상시급: ${fmt(hourly)}원 / 1일 소정: ${dailySched}h
+- 1주간 총 추가수당: ${fmt(totalWeeklyPay)}원
+- 월 환산 예상액(×4.345): ${fmt(monthlyEst)}원
+- 연장수당: ${fmt(totalExtPay)}원 (${fmtH(sumWeekdayAdd)}h)
+- 야간수당: ${fmt(totalNightPay)}원 (${fmtH(sumNight)}h)
+- 휴일수당: ${fmt(totalHolPay)}원 (${fmtH(sumHolReal)}h)
+- 예상 연차수당(${annualDays}일): ${fmt(annualPay)}원`;
+    }
+
+    function copyResult() {
+        const ta = document.createElement('textarea');
+        ta.value = lastCopyText;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand('copy');
+            showToast('계산 결과가 클립보드에 복사되었습니다.');
+        } catch (e) {
+            showToast('복사에 실패했습니다.');
+        }
+        document.body.removeChild(ta);
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        document.getElementById('toastMsg').textContent = msg;
+        t.classList.remove('toast-hidden');
+        t.classList.add('toast-visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            t.classList.remove('toast-visible');
+            t.classList.add('toast-hidden');
+        }, 2200);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        daysData = getDefaultDays();
+        renderDailyCards();
+        recalc();
+    });
+</script>
+</body>
+</html>
